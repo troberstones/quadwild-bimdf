@@ -169,7 +169,7 @@ inline void quadrangulate(
     std::cout<<"Edge size: "<<edgeSize<<std::endl;
     const std::vector<double> edgeFactor(trimeshPartitions.size(), edgeSize);
 
-    qfp::quadrangulationFromPatches(trimeshToQuadrangulate, trimeshPartitions, trimeshCorners, edgeFactor, qParameters, fixedChartClusters, quadmesh, quadmeshPartitions, quadmeshCorners, ilpResult);
+    qfp::quadrangulationFromPatches(trimeshToQuadrangulate, trimeshPartitions, trimeshCorners, edgeFactor, {}, qParameters, fixedChartClusters, quadmesh, quadmeshPartitions, quadmeshCorners, ilpResult);
 
     //SAVE OUTPUT
     std::string outputFilename = baseFilename;
