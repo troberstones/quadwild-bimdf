@@ -19,6 +19,7 @@ struct Parameters {
         alpha(0.02),
         scaleFact(1),
         remeshEdgeLength(0),
+        curvatureRadius(0),
         hasFeature(false),
         hasField(false)
     {
@@ -30,6 +31,7 @@ struct Parameters {
     float alpha;
     float scaleFact;
     float remeshEdgeLength;
+    float curvatureRadius;
     bool hasFeature;
     bool hasField;
 };

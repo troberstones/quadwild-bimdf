@@ -13,6 +13,8 @@ Made for the Quad Remesh node of Mindini, on top of cgg-bern/quadwild-bimdf @36f
 - The automatic remesh edge length no longer goes to zero on open or very thin meshes, which used up all memory.
 - `target_quads` in the main config asks for a number of quads.
 - `quad_from_patches` reads an optional `<mesh>.density` file (the number of vertices, then a number above 0 for each): quad edges are that many times closer there. `target_quads` still sets the total.
+- `curvature_radius` in the prep config has the direction field follow the broad shape: the curvature within that distance (and 1.8 times it), however fine the mesh, instead of over three rings of its triangles.
+- `follow_field` in the main config turns the quads towards the direction field after the smoothing. The patches' quad counts slant the rows, and spacing the quads evenly keeps the slant.
 - Features given in a `.sharp` file no longer gain stray edges while remeshing: edges that do not lie along a given feature lose their mark.
 - Smoothing slides points along borders and features so that rows of quads cross them squarely, instead of meeting them at the slant the quantization left.
 
@@ -61,9 +63,18 @@ least 10,000 triangles whatever the size of the quads; set it to about the quad 
 than that, so that they follow the surface rather than the remesh's facets. A finer remesh takes longer: the
 remesh, the field and the tracing grow with the number of triangles.
 
+After it may come `curvature_radius <length>`: how far around each point to gather the curvature that the direction
+field follows, in the units of the mesh. 3 to 4 times the size of the quads works well. By default (0) it is three rings
+of triangles, which is less and less of the shape as the remesh gets finer.
+
 
 A `main_config` file may end with one more line, `target_quads <count>`: how many quads to aim for, instead of
 `scaleFact`. The size of the quads is corrected until the count is close; the patch layout sets the fewest possible.
+
+After it may come `follow_field <weight>`, 0 (the default) to 1: how much a last smoothing step turns the quads towards
+the direction field, against spacing them evenly; 0.7 works well. It needs the files `quadwild` wrote beside the mesh
+(`_rem.obj`, `_rem.rosy`, `_rem.sharp`). Vertices stay on the surface, those of borders and features on their lines, and
+connections do not change.
 
 
 ## Container-based building and usage with podman

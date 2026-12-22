@@ -38,6 +38,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include <wrap/io_trimesh/export.h>
 
 #include "smooth_mesh.h"
+#include "follow_field.h"
 #include "quad_from_patches.h"
 //#include "quad_mesh_tracer.h"
 
@@ -65,7 +66,7 @@ using Timekeeper::ScopedStopWatch;
 bool LocalUVSm=false;
 typename TriangleMesh::ScalarType avgEdge(const TriangleMesh& trimesh);
 double surfaceArea(const TriangleMesh& trimesh, const std::vector<double>& density);
-void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads);
+void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads, float& followField);
 void SaveSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads);
 //int FindCurrentNum(std::string &pathProject);
 
@@ -140,9 +141,10 @@ int actual_main(int argc, char *argv[])
     float scaleFactor;
     int fixedChartClusters;
     int targetQuads = 0;
+    float followField = 0;
 
     sw_load.resume();
-    loadSetupFile(configFilename, parameters, scaleFactor, fixedChartClusters, targetQuads);
+    loadSetupFile(configFilename, parameters, scaleFactor, fixedChartClusters, targetQuads, followField);
 
     parameters.chartSmoothingIterations = 0; //Chart smoothing
     parameters.quadrangulationFixedSmoothingIterations = 0; //Smoothing with fixed borders of the patches
@@ -305,6 +307,14 @@ int actual_main(int argc, char *argv[])
         LocalUVSmooth(quadmesh,trimesh,trimeshFeatures,trimeshFeaturesC,30);
     else
         MultiCostraintSmooth(quadmesh,trimesh,trimeshFeatures,trimeshFeaturesC,TriPart,QuadCornersVect,QuadPart,0.5,EdgeSize,30,1);
+    if (followField > 0) {
+        // `quadwild` cuts its mesh, <name>.obj, along the patches: <name>_p0.obj
+        std::string fieldName = meshFilename.substr(0, meshFilename.find_last_of("."));
+        const size_t cut = fieldName.rfind("_p");
+        if (cut != std::string::npos) fieldName.erase(cut);
+        std::cout<<"** FOLLOWING THE FIELD **"<<std::endl;
+        follow_field::followField(quadmesh,trimesh,trimeshFeatures,fieldName,std::min(followField,1.0f));
+    }
 
     sw_smooth.stop();
     sw_save.resume();
@@ -404,7 +414,7 @@ double surfaceArea(const TriangleMesh& trimesh, const std::vector<double>& densi
     return area;
 }
 
-void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads)
+void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads, float& followField)
 {
     FILE *f=fopen(path.c_str(),"rt");
     if (f == nullptr) {
@@ -542,6 +552,10 @@ void loadSetupFile(const std::string& path, QuadRetopology::Parameters& paramete
     // to aim for, instead of scaleFact. 0 (the default) uses scaleFact.
     targetQuads = 0;
     fscanf(f,"target_quads %d\n",&targetQuads);
+    // Also optional: how much the smoothing turns quads towards the direction
+    // field, 0 (the default, not at all) to 1.
+    followField = 0;
+    fscanf(f,"follow_field %f\n",&followField);
     fclose(f);
 }
 

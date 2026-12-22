@@ -23,6 +23,7 @@ inline void remeshAndField(
     typename vcg::tri::FieldSmoother<FieldTriMesh>::SmoothParam FieldParam;
     FieldParam.alpha_curv=0.3;
     FieldParam.curv_thr=0.8;
+    FieldParam.curvRadius=parameters.curvatureRadius;
 
     if (parameters.hasFeature) {
         bool loaded=trimesh.LoadSharpFeatures(sharpFilename);
@@ -251,6 +252,10 @@ inline bool loadConfigFile(const std::string& filename, Parameters& parameters)
     // length the remesh aims at, in the mesh's units. 0 (the default) has
     // the remesher choose one from the mesh's area and shape.
     fscanf(f,"remesh_edge_length %f\n",&parameters.remeshEdgeLength);
+
+    // Also optional: how far to gather the curvature the field follows, in
+    // the mesh's units. 0 (the default) takes three rings of triangles.
+    fscanf(f,"curvature_radius %f\n",&parameters.curvatureRadius);
 
     fclose(f);
 

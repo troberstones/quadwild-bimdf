@@ -37,6 +37,7 @@
 
 #include "fields/n_polyvector.h"
 #include <igl/principal_curvature.h>
+#include "broad_curvature.h"
 #include <igl/igl_inline.h>
 
 #ifdef COMISO_FIELD
@@ -360,6 +361,8 @@ public:
         SmoothMethod SmoothM;
         //the number of faces of the ring used ot esteem the curvature
         int curvRing;
+        //the distance over which to gather the curvature, instead of curvRing (0, not use)
+        ScalarType curvRadius;
         //this are additional hard constraints
         std::vector<std::pair<int,CoordType> > AddConstr;
         //the number of iteration in case of iterative method
@@ -369,6 +372,7 @@ public:
         {
             Ndir=4;
             curvRing=3;
+            curvRadius=0;
             alpha_curv=0.0;
             align_borders=false;
             SmoothM=SMMiq;
@@ -406,6 +410,40 @@ public:
         if (!UpdateFaces)return;
         vcg::tri::CrossField<MeshType>::SetFaceCrossVectorFromVert(mesh);
         InitQualityByAnisotropyDir(mesh);
+    }
+
+    //directions and weights of the faces from the curvature of the broad shape, over Radius
+    //and nearly twice Radius
+    static void InitByBroadCurvature(MeshType & mesh,ScalarType Radius)
+    {
+        std::vector<Eigen::Vector3d> V(mesh.vert.size());
+        for (size_t i=0;i<mesh.vert.size();i++)
+            V[i]=Eigen::Vector3d(mesh.vert[i].P().X(),mesh.vert[i].P().Y(),mesh.vert[i].P().Z());
+        std::vector<Eigen::Vector3i> F(mesh.face.size());
+        for (size_t i=0;i<mesh.face.size();i++)
+            for (int j=0;j<3;j++)
+                F[i][j]=(int)vcg::tri::Index(mesh,mesh.face[i].V(j));
+        const std::vector<BroadCurvature::Direction> D=BroadCurvature(V,F).compute({Radius,Radius*1.8});
+
+        //full weight for what most of the shape stays under. A round shape bends the same
+        //every way, and what little differs is noise: it does not get full weight
+        const auto High=[&](double BroadCurvature::Direction::*What)
+        {
+            std::vector<double> W;
+            for (const BroadCurvature::Direction &d:D)W.push_back(d.*What);
+            std::sort(W.begin(),W.end());
+            return W.empty()?0.0:W[W.size()*95/100];
+        };
+        const double Top=std::max(High(&BroadCurvature::Direction::weight),
+                                  High(&BroadCurvature::Direction::bend)*0.3);
+        for (size_t i=0;i<mesh.face.size();i++)
+        {
+            CoordType Dir(D[i].dir[0],D[i].dir[1],D[i].dir[2]);
+            mesh.face[i].PD1()=Dir;
+            mesh.face[i].PD2()=mesh.face[i].N()^Dir;
+            mesh.face[i].PD2().Normalize();
+            mesh.face[i].Q()=Top>0?std::min(1.0,std::max(D[i].weight/Top,0.00001)):0.00001;
+        }
     }
 
 private:
@@ -521,7 +559,10 @@ public:
                     (SParam.sharp_thr>0)||
                     (SParam.curv_thr>0))
             {
-                InitByCurvature(mesh,SParam.curvRing);
+                if (SParam.curvRadius>0)
+                    InitByBroadCurvature(mesh,SParam.curvRadius);
+                else
+                    InitByCurvature(mesh,SParam.curvRing);
                 SelectConstraints(mesh,SParam);
             }
             else
