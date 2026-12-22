@@ -11,6 +11,7 @@ The main code for Bi-MDF modeling can be found in [libs/quadretopology/quadretop
 Made for the Quad Remesh node of Mindini, on top of cgg-bern/quadwild-bimdf @36f5a94:
 
 - The automatic remesh edge length no longer goes to zero on open or very thin meshes, which used up all memory.
+- `target_quads` in the main config asks for a number of quads.
 
 ## Changes from original QuadWild
 
@@ -56,6 +57,10 @@ A `prep_config` file may end with one more line, `remesh_edge_length <length>`: 
 least 10,000 triangles whatever the size of the quads; set it to about the quad size when the quads are much smaller
 than that, so that they follow the surface rather than the remesh's facets. A finer remesh takes longer: the
 remesh, the field and the tracing grow with the number of triangles.
+
+
+A `main_config` file may end with one more line, `target_quads <count>`: how many quads to aim for, instead of
+`scaleFact`. The size of the quads is corrected until the count is close; the patch layout sets the fewest possible.
 
 
 ## Container-based building and usage with podman

@@ -64,8 +64,9 @@ using Timekeeper::ScopedStopWatch;
 
 bool LocalUVSm=false;
 typename TriangleMesh::ScalarType avgEdge(const TriangleMesh& trimesh);
-void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters);
-void SaveSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters);
+double surfaceArea(const TriangleMesh& trimesh);
+void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads);
+void SaveSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads);
 //int FindCurrentNum(std::string &pathProject);
 
 int actual_main(int argc, char *argv[])
@@ -138,9 +139,10 @@ int actual_main(int argc, char *argv[])
     QuadRetopology::Parameters parameters;
     float scaleFactor;
     int fixedChartClusters;
+    int targetQuads = 0;
 
     sw_load.resume();
-    loadSetupFile(configFilename, parameters, scaleFactor, fixedChartClusters);
+    loadSetupFile(configFilename, parameters, scaleFactor, fixedChartClusters, targetQuads);
 
     parameters.chartSmoothingIterations = 0; //Chart smoothing
     parameters.quadrangulationFixedSmoothingIterations = 0; //Smoothing with fixed borders of the patches
@@ -201,9 +203,43 @@ int actual_main(int argc, char *argv[])
     //COMPUTE QUADRANGULATION
     QuadRetopology::internal::updateAllMeshAttributes(trimesh);
     double EdgeSize=avgEdge(trimesh)*scaleFactor;
-    std::cout<<"Edge Size "<<EdgeSize<<std::endl;
-    const std::vector<double> edgeFactor(trimeshPartitions.size(), EdgeSize);
-    auto qfp_result = qfp::quadrangulationFromPatches(trimesh, trimeshPartitions, trimeshCorners, edgeFactor, parameters, fixedChartClusters, quadmesh, quadmeshPartitions, quadmeshCorners, ilpResult);
+    const auto quadrangulate = [&](double edge) {
+        std::cout<<"Edge Size "<<edge<<std::endl;
+        const std::vector<double> edgeFactor(trimeshPartitions.size(), edge);
+        quadmesh.Clear();
+        quadmeshPartitions.clear();
+        quadmeshCorners.clear();
+        return qfp::quadrangulationFromPatches(trimesh, trimeshPartitions, trimeshCorners, edgeFactor, parameters, fixedChartClusters, quadmesh, quadmeshPartitions, quadmeshCorners, ilpResult);
+    };
+    if (targetQuads > 0) {
+        EdgeSize = std::sqrt(surfaceArea(trimesh) / targetQuads);
+    }
+    auto qfp_result = quadrangulate(EdgeSize);
+    if (targetQuads > 0) {
+        // The count goes with the inverse square of the edge length, except
+        // that every patch side has at least one edge. Correct the length
+        // until the count is within 2%, settles or stops getting closer.
+        // This is quick: the smoothing below runs once, on the best result.
+        const auto distance = [&](size_t count) { return std::fabs(std::log(double(count) / targetQuads)); };
+        size_t count = quadmesh.face.size();
+        double edge = EdgeSize;
+        size_t bestCount = count;
+        for (int i = 0; i < 7 && count > 0 && distance(count) > 0.02; ++i) {
+            edge *= std::sqrt(double(count) / targetQuads);
+            const size_t previous = count;
+            qfp_result = quadrangulate(edge);
+            count = quadmesh.face.size();
+            if (count > 0 && distance(count) < distance(bestCount)) {
+                bestCount = count;
+                EdgeSize = edge;
+            }
+            if (count == previous) break;
+        }
+        if (edge != EdgeSize) {
+            qfp_result = quadrangulate(EdgeSize);
+        }
+        std::cout<<"Target quads "<<targetQuads<<", made "<<quadmesh.face.size()<<std::endl;
+    }
 
 
 
@@ -302,7 +338,7 @@ int actual_main(int argc, char *argv[])
    //setupFilename.append("_quadrangulation_setup.txt");
    setupFilename+=std::string("_")+std::to_string(CurrNum)+std::string("_quadrangulation_setup")+std::string(".txt");
 
-   SaveSetupFile(setupFilename, parameters, scaleFactor, fixedChartClusters);
+   SaveSetupFile(setupFilename, parameters, scaleFactor, fixedChartClusters, targetQuads);
     sw_save.stop();
  #endif
     sw_root.stop();
@@ -343,7 +379,15 @@ typename TriangleMesh::ScalarType avgEdge(const TriangleMesh& trimesh)
     return (AvgVal/Num);
 }
 
-void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters)
+double surfaceArea(const TriangleMesh& trimesh)
+{
+    double area=0;
+    for (size_t i=0;i<trimesh.face.size();i++)
+        area+=((trimesh.face[i].cP(1)-trimesh.face[i].cP(0))^(trimesh.face[i].cP(2)-trimesh.face[i].cP(0))).Norm()/2;
+    return area;
+}
+
+void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads)
 {
     FILE *f=fopen(path.c_str(),"rt");
     if (f == nullptr) {
@@ -476,10 +520,15 @@ void loadSetupFile(const std::string& path, QuadRetopology::Parameters& paramete
     ret = fscanf(f,"satsuma_config_filename \"%1000[^\"]\"\n",filename.data());
     parameters.satsuma_config_filename = filename.data();
     std::cout << "satsuma_config_filename: " << parameters.satsuma_config_filename << std::endl;
+
+    // Optional, and last so that older setup files still read: how many quads
+    // to aim for, instead of scaleFact. 0 (the default) uses scaleFact.
+    targetQuads = 0;
+    fscanf(f,"target_quads %d\n",&targetQuads);
     fclose(f);
 }
 
-void SaveSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters)
+void SaveSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads)
 {
     FILE *f=fopen(path.c_str(),"wt");
     assert(f!=NULL);
