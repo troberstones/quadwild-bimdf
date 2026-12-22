@@ -367,9 +367,60 @@ public:
     }
 
     //for big meshes disabling par.surfDistCheck provides big perf improvements, sacrificing result accuracy
+    typedef std::vector<vcg::Segment3<ScalarType> > SegmentList;
+
+    static SegmentList FeatureSegments(const Mesh & m)
+    {
+        SegmentList Segs;
+        for (size_t i=0;i<m.face.size();i++)
+            for (size_t j=0;j<3;j++)
+                if (!m.face[i].IsD() && m.face[i].IsFaceEdgeS(j))
+                    Segs.push_back(vcg::Segment3<ScalarType>(m.face[i].cP0(j),m.face[i].cP1(j)));
+        return Segs;
+    }
+
+    // Collapses and swaps leave feature flags on edges that do not lie on a
+    // feature, mostly where the input had long thin triangles. Clears the flag
+    // of every edge that is not within Tol of one of the given features and
+    // along it. UpdateCoherentSharp does this for features found by angle.
+    static void ClearStraySharp(Mesh & m, const SegmentList & Given, ScalarType Tol)
+    {
+        m.UpdateDataStructures();
+        size_t Num=0;
+        const auto OnFeature=[&](const CoordType & A,const CoordType & B)
+        {
+            const CoordType Mid=(A+B)/2;
+            CoordType Dir=B-A;
+            Dir.Normalize();
+            for (const auto & S : Given)
+            {
+                const CoordType Along=S.P1()-S.P0();
+                const ScalarType Len=Along.Norm();
+                if (Len==0 || std::fabs(Dir*Along)<0.7*Len)continue;
+                const ScalarType T=std::clamp<ScalarType>(((Mid-S.P0())*Along)/(Len*Len),0,1);
+                if ((S.P0()+Along*T-Mid).Norm()<Tol)return true;
+            }
+            return false;
+        };
+        for (size_t i=0;i<m.face.size();i++)
+            for (size_t j=0;j<3;j++)
+            {
+                if (!m.face[i].IsFaceEdgeS(j))continue;
+                if (vcg::face::IsBorder(m.face[i],j))continue;
+                if (OnFeature(m.face[i].cP0(j),m.face[i].cP1(j)))continue;
+                m.face[i].ClearFaceEdgeS(j);
+                m.face[i].FFp(j)->ClearFaceEdgeS(m.face[i].FFi(j));
+                Num++;
+            }
+        std::cout<<"Cleared "<<Num<<" stray feature edges"<<std::endl;
+        m.InitFeatureCoordsTable();
+    }
+
     //static std::shared_ptr<Mesh> Remesh (Mesh & m, Params & par)
     static void RemeshAdapt(Mesh & m, Params & par)
     {
+        const bool GivenFeatures=(par.creaseAngle<=0);
+        const SegmentList Given=GivenFeatures?FeatureSegments(m):SegmentList();
 
         vcg::tri::UpdateBounding<Mesh>::Box(m);
         vcg::tri::UpdateTopology<Mesh>::FaceFace(m);
@@ -417,6 +468,8 @@ public:
         collapseSurvivingMicroEdges(m,thr);
 
         UpdateCoherentSharp(m,par);
+        if (GivenFeatures)
+            ClearStraySharp(m,Given,par.targetEdgeLen*0.2);
 
         para.adapt = true;
         para.smoothFlag   = true;
@@ -425,6 +478,8 @@ public:
         vcg::tri::IsotropicRemeshing<Mesh>::Do(m, para);
 
         m.UpdateDataStructures();
+        if (GivenFeatures)
+            ClearStraySharp(m,Given,par.targetEdgeLen*0.2);
 
         std::cout << "After Iter 1 - faces: " << m.FN() << " quality: " <<  computeAR(m) << std::endl;
 
