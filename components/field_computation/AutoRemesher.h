@@ -310,12 +310,21 @@ public:
 //        return std::max(IdealL0,IdealL1);
 //    }
 
+    // m needs up-to-date face-face adjacency.
     static ScalarType ExpectedEdgeL(const Mesh & m,
                                     size_t TargetSph=2000,
-                                    size_t MinFaces=10000)
+                                    size_t MinFaces=10000,
+                                    size_t MaxFaces=100000)
     {
-        ScalarType Vol=m.Volume();
         ScalarType A=m.Area();
+        // An open mesh encloses no volume to judge its shape by: the volume of
+        // a sheet is about zero, which would ask for endlessly small edges.
+        for (size_t i=0;i<m.face.size();i++)
+            for (int j=0;j<3;j++)
+                if (!m.face[i].IsD() && vcg::face::IsBorder(m.face[i],j))
+                    return sqrt((A*2.309)/MinFaces);
+
+        ScalarType Vol=m.Volume();
         ScalarType FaceA=A/TargetSph;
         //radius and volume of a sphere
         ScalarType Sphericity=(pow(M_PI,1.0/3.0)*pow((6.0*Vol),2.0/3.0))/A;
@@ -327,7 +336,8 @@ public:
         ScalarType IdealL1=sqrt((A*2.309)/MinFaces);
         std::cout<<"KScale "<<KScale<<std::endl;
         //exit(0);
-        return std::min(IdealL0,IdealL1);
+        // Nor may a thin closed mesh ask for more than MaxFaces.
+        return std::max(std::min(IdealL0,IdealL1),ScalarType(sqrt((A*2.309)/MaxFaces)));
         //return IdealL0;
     }
 

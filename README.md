@@ -6,6 +6,12 @@ Its main purpose is to demonstrate the use of Bi-MDF quantization, see our [Proj
 
 The main code for Bi-MDF modeling can be found in [libs/quadretopology/quadretopology/qr_flow.cpp](libs/quadretopology/quadretopology/qr_flow.cpp)
 
+## Changes in this fork (troberstones/quadwild-bimdf, branch `mindini`, from December 2026)
+
+Made for the Quad Remesh node of Mindini, on top of cgg-bern/quadwild-bimdf @36f5a94:
+
+- The automatic remesh edge length no longer goes to zero on open or very thin meshes, which used up all memory.
+
 ## Changes from original QuadWild
 
 - Add Bi-MDF solver for quantization that can be used instead of Gurobi IQPs
