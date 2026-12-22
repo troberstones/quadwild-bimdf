@@ -849,6 +849,51 @@ void SmoothSharpFeatures(PolyMeshType &PolyM,ProjectionBase &PolyProjBase,
     std::vector<typename PolyMeshType::CoordType> TargetPos;
     LaplacianPos(PolyM,Damp,TargetPos,true);
 
+    //then slide along the feature towards where the rows that meet it come from,
+    //so that they cross it squarely. The slide fades out as a vertex nears its
+    //neighbour on the feature: vertices must not pile up where features crowd
+    const ScalarType Slide=0.5;
+    const ScalarType MinGap=0.5;
+    std::vector<CoordType> RowPos(PolyM.vert.size(),CoordType(0,0,0));
+    std::vector<ScalarType> EdgeLen(PolyM.vert.size(),0);
+    std::vector<size_t> RowNum(PolyM.vert.size(),0);
+    std::vector<std::vector<size_t> > LineV(PolyM.vert.size());
+    for (size_t i=0;i<PolyM.face.size();i++)
+        for (int j=0;j<PolyM.face[i].VN();j++)
+        {
+            //only once for edge
+            if (PolyM.face[i].FFp(j)<&PolyM.face[i])continue;
+            const size_t E[2]={vcg::tri::Index(PolyM,PolyM.face[i].V(j)),
+                               vcg::tri::Index(PolyM,PolyM.face[i].V((j+1)%PolyM.face[i].VN()))};
+            const ScalarType Len=(PolyM.vert[E[0]].cP()-PolyM.vert[E[1]].cP()).Norm();
+            for (int k=0;k<2;k++)
+            {
+                const size_t V=E[k],W=E[1-k];
+                if (!PolyM.vert[V].IsS())continue;
+                EdgeLen[V]+=Len;
+                if (PolyM.vert[W].IsS())
+                    LineV[V].push_back(W);
+                else
+                {
+                    RowPos[V]+=PolyM.vert[W].cP();
+                    RowNum[V]++;
+                }
+            }
+        }
+    for (size_t i=0;i<PolyM.vert.size();i++)
+    {
+        if ((RowNum[i]==0)||(LineV[i].size()!=2))continue;
+        const CoordType Pos=PolyM.vert[i].cP();
+        const CoordType Dir=RowPos[i]/RowNum[i]-Pos;
+        const CoordType To0=PolyM.vert[LineV[i][0]].cP()-Pos;
+        const CoordType To1=PolyM.vert[LineV[i][1]].cP()-Pos;
+        const ScalarType Gap=((Dir*To0)*To1.Norm()>(Dir*To1)*To0.Norm())?To0.Norm():To1.Norm();
+        const ScalarType AvgLen=EdgeLen[i]/(RowNum[i]+2);
+        if (Gap<=AvgLen*MinGap)continue;
+        const ScalarType W=Slide*std::min(ScalarType(1),(Gap/AvgLen-MinGap)/(1-MinGap));
+        TargetPos[i]=TargetPos[i]*(1-W)+(Pos+Dir)*W;
+    }
+
     //set value
     for (size_t i=0;i<PolyM.vert.size();i++)
     {

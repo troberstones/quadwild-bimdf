@@ -14,6 +14,7 @@ Made for the Quad Remesh node of Mindini, on top of cgg-bern/quadwild-bimdf @36f
 - `target_quads` in the main config asks for a number of quads.
 - `quad_from_patches` reads an optional `<mesh>.density` file (the number of vertices, then a number above 0 for each): quad edges are that many times closer there. `target_quads` still sets the total.
 - Features given in a `.sharp` file no longer gain stray edges while remeshing: edges that do not lie along a given feature lose their mark.
+- Smoothing slides points along borders and features so that rows of quads cross them squarely, instead of meeting them at the slant the quantization left.
 
 ## Changes from original QuadWild
 
