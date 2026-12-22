@@ -43,6 +43,7 @@ quadrangulationFromPatches(
     const std::vector<std::vector<size_t>>& trimeshPartitions,
     const std::vector<std::vector<size_t>>& trimeshCorners,
     const std::vector<double>& chartEdgeLength,
+    const std::vector<double>& vertexDensity,
     const QuadRetopology::Parameters& parameters,
     const int fixedChartClusters,
     PolyMesh& quadmesh,
@@ -72,6 +73,29 @@ quadrangulationFromPatches(
             trimeshPartitions,
             trimeshCorners);
     sw_compute_chart_data.stop();
+
+    // The number of quads along a side goes with its length. With a density the
+    // counts are found for sides as many times longer as the density along them;
+    // the geometry (chartData) keeps the true lengths.
+    QuadRetopology::ChartData sizedData = chartData;
+    if (!vertexDensity.empty()) {
+        for (auto& subside : sizedData.subsides) {
+            double length = 0;
+            for (size_t i = 1; i < subside.vertices.size(); ++i) {
+                const size_t a = subside.vertices[i - 1];
+                const size_t b = subside.vertices[i];
+                length += (trimesh.vert[a].P() - trimesh.vert[b].P()).Norm() * (vertexDensity[a] + vertexDensity[b]) / 2;
+            }
+            subside.length = length;
+        }
+        for (auto& chart : sizedData.charts) {
+            for (auto& side : chart.chartSides) {
+                side.length = 0;
+                for (const size_t id : side.subsides)
+                    side.length += sizedData.subsides[id].length;
+            }
+        }
+    }
 
 
     //Initialize ilp results
@@ -200,7 +224,7 @@ quadrangulationFromPatches(
             std::vector<bool> subsideAlreadyFixed(chartData.subsides.size(), false);
             for (size_t subsideId = 0; subsideId < chartData.subsides.size(); subsideId++) {
                 std::array<int, 2> incidentCharts = chartData.subsides[subsideId].incidentCharts;
-                const QuadRetopology::ChartSubside& subside = chartData.subsides[subsideId];
+                const QuadRetopology::ChartSubside& subside = sizedData.subsides[subsideId];
 
                 if (
                         incidentCharts[0] != -1 &&
@@ -273,7 +297,7 @@ quadrangulationFromPatches(
                     double gap;
                     {
                       auto subdiv_res = QuadRetopology::findSubdivisions(
-                          chartData,
+                          sizedData,
                           chartEdgeLength,
                           parameters,
                           gap,
@@ -300,7 +324,7 @@ quadrangulationFromPatches(
         double gap;
         {
           auto subdiv_res = QuadRetopology::findSubdivisions(
-              chartData,
+              sizedData,
               chartEdgeLength,
               parameters,
               gap,
@@ -315,7 +339,7 @@ quadrangulationFromPatches(
         }
     }
 
-    auto quant_eval = QuadRetopology::evaluate_quantization(chartData, chartEdgeLength, parameters, ilpResult);
+    auto quant_eval = QuadRetopology::evaluate_quantization(sizedData, chartEdgeLength, parameters, ilpResult);
     std::cout << "quantisation evaluation results: \n " << quant_eval << std::endl;
 
     //Quadrangulate

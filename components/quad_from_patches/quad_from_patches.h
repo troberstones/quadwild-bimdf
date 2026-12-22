@@ -46,6 +46,7 @@ quadrangulationFromPatches(
     const std::vector<std::vector<size_t>>& trimeshPartitions,
     const std::vector<std::vector<size_t>>& trimeshCorners,
     const std::vector<double>& chartEdgeLength,
+    const std::vector<double>& vertexDensity,
     const QuadRetopology::Parameters& parameters,
     const int fixedChartClusters,
     PolyMesh& quadmesh,

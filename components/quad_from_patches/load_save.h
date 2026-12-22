@@ -33,4 +33,9 @@ std::vector<std::vector<size_t>> loadCorners(const std::string& filename);
 std::vector<std::pair<size_t,size_t>> LoadFeatures(const std::string &filename);
 std::vector<size_t> loadFeatureCorners(const std::string& filename);
 
+// How dense the quads should be at each vertex: 2 for edges twice as close as
+// where it is 1. The file has the number of vertices, then a number above 0 for
+// each. Empty if there is no such file; throws if it does not fit the mesh.
+std::vector<double> loadDensity(const std::string& filename, size_t numVertices);
+
 #endif // LOAD_SAVE_H

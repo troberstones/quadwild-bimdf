@@ -27,6 +27,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include <iostream>
 #include <fstream>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include "assert.h"
 
@@ -131,6 +132,22 @@ std::vector<std::pair<size_t,size_t> > LoadFeatures(const std::string &filename)
     fclose(f);
 
     return features;
+}
+
+std::vector<double> loadDensity(const std::string &filename, size_t numVertices)
+{
+    std::vector<double> density;
+    std::ifstream f(filename);
+    if (!f) return density;
+    size_t num=0;
+    if (!(f>>num) || num!=numVertices)
+        throw std::runtime_error("the density file '" + filename + "' does not have a number for each vertex");
+    density.resize(num);
+    for (double &d : density)
+        if (!(f>>d) || !(d>0) || !std::isfinite(d))
+            throw std::runtime_error("the density file '" + filename + "' has a number that is missing or not above 0");
+    std::cout<<"Loaded "<<num<<" densities"<<std::endl;
+    return density;
 }
 
 std::vector<size_t> loadFeatureCorners(const std::string &filename)

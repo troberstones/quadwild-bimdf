@@ -64,7 +64,7 @@ using Timekeeper::ScopedStopWatch;
 
 bool LocalUVSm=false;
 typename TriangleMesh::ScalarType avgEdge(const TriangleMesh& trimesh);
-double surfaceArea(const TriangleMesh& trimesh);
+double surfaceArea(const TriangleMesh& trimesh, const std::vector<double>& density);
 void loadSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads);
 void SaveSetupFile(const std::string& path, QuadRetopology::Parameters& parameters, float& scaleFactor, int& fixedChartClusters, int& targetQuads);
 //int FindCurrentNum(std::string &pathProject);
@@ -196,6 +196,12 @@ int actual_main(int argc, char *argv[])
     std::cout<<"Loaded "<<featureCFilename.size()<<" corner features"<<std::endl;
     loadFeatureCorners(featureCFilename);
 
+    //DENSITY (optional)
+    std::string densityFilename = meshFilename;
+    densityFilename.erase(densityFilename.find_last_of("."));
+    densityFilename.append(".density");
+    const std::vector<double> density = loadDensity(densityFilename, trimesh.vert.size());
+
     OrientIfNeeded(trimesh,trimeshPartitions,trimeshCorners,trimeshFeatures,trimeshFeaturesC);
 
     sw_load.stop();
@@ -209,10 +215,10 @@ int actual_main(int argc, char *argv[])
         quadmesh.Clear();
         quadmeshPartitions.clear();
         quadmeshCorners.clear();
-        return qfp::quadrangulationFromPatches(trimesh, trimeshPartitions, trimeshCorners, edgeFactor, parameters, fixedChartClusters, quadmesh, quadmeshPartitions, quadmeshCorners, ilpResult);
+        return qfp::quadrangulationFromPatches(trimesh, trimeshPartitions, trimeshCorners, edgeFactor, density, parameters, fixedChartClusters, quadmesh, quadmeshPartitions, quadmeshCorners, ilpResult);
     };
     if (targetQuads > 0) {
-        EdgeSize = std::sqrt(surfaceArea(trimesh) / targetQuads);
+        EdgeSize = std::sqrt(surfaceArea(trimesh, density) / targetQuads);
     }
     auto qfp_result = quadrangulate(EdgeSize);
     if (targetQuads > 0) {
@@ -379,11 +385,22 @@ typename TriangleMesh::ScalarType avgEdge(const TriangleMesh& trimesh)
     return (AvgVal/Num);
 }
 
-double surfaceArea(const TriangleMesh& trimesh)
+// The area; with a density, the area times its square: the number of quads goes with that.
+double surfaceArea(const TriangleMesh& trimesh, const std::vector<double>& density)
 {
     double area=0;
     for (size_t i=0;i<trimesh.face.size();i++)
-        area+=((trimesh.face[i].cP(1)-trimesh.face[i].cP(0))^(trimesh.face[i].cP(2)-trimesh.face[i].cP(0))).Norm()/2;
+    {
+        double weight=1;
+        if (!density.empty())
+        {
+            double sum=0;
+            for (int j=0;j<3;j++)
+                sum+=density[vcg::tri::Index(trimesh,trimesh.face[i].cV(j))];
+            weight=(sum/3)*(sum/3);
+        }
+        area+=weight*((trimesh.face[i].cP(1)-trimesh.face[i].cP(0))^(trimesh.face[i].cP(2)-trimesh.face[i].cP(0))).Norm()/2;
+    }
     return area;
 }
 

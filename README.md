@@ -12,6 +12,7 @@ Made for the Quad Remesh node of Mindini, on top of cgg-bern/quadwild-bimdf @36f
 
 - The automatic remesh edge length no longer goes to zero on open or very thin meshes, which used up all memory.
 - `target_quads` in the main config asks for a number of quads.
+- `quad_from_patches` reads an optional `<mesh>.density` file (the number of vertices, then a number above 0 for each): quad edges are that many times closer there. `target_quads` still sets the total.
 - Features given in a `.sharp` file no longer gain stray edges while remeshing: edges that do not lie along a given feature lose their mark.
 
 ## Changes from original QuadWild
